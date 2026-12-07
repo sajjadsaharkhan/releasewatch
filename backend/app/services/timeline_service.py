@@ -12,6 +12,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.agent_context import current_agent_token_id
+from app.core.text_guard import check_comment_body
 from app.db.models.issue_timeline import IssueTimeline, TimelineEventType
 from app.db.models.user import User
 from app.tasks import search_index
@@ -58,6 +59,9 @@ class TimelineService:
             The newly created, flushed event row — stamped with the agent
             context's token when the request came through MCP (slice 17).
         """
+        if event_type == TimelineEventType.comment:
+            # every comment writer (REST, MCP, triage, returns) comes through here
+            check_comment_body(body)
         if mentioned_user_ids:
             meta = {**(meta or {}), "mentioned_user_ids": [str(u) for u in mentioned_user_ids]}
 
@@ -238,6 +242,7 @@ class TimelineService:
                 detail="Only the comment author or an admin can edit this comment.",
             )
 
+        check_comment_body(body)
         event.body = body
         event.meta = {
             **(event.meta or {}),

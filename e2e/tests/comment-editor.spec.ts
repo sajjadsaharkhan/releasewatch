@@ -71,3 +71,19 @@ test('underscores inside an identifier stay literal; _word_ is still italic (BUG
   await expect(p.locator('em')).toHaveCount(1)
   await expect(p.locator('em')).toHaveText('emphasis')
 })
+
+test('a # line that is not a heading renders as plain text instead of freezing the page (TASK-1178)', async ({ browser }) => {
+  const { page, box } = await openComposer(browser)
+  // The comment that hung production: a pasted shell script. Before the fix the
+  // block parser spun forever on `#!/bin/bash`, so the preview never rendered.
+  await box.fill('run-conf.sh\n#!/bin/bash\nset -euo pipefail\n#tag\n####\n# Real heading')
+  await page.getByRole('tab', { name: 'Preview' }).click()
+  const p = page.locator('p', { hasText: 'run-conf.sh' })
+  await expect(p).toContainText('#!/bin/bash')
+  await expect(p).toContainText('set -euo pipefail')
+  await expect(p).toContainText('#tag')
+  await expect(p).toContainText('####')
+  await expect(page.getByRole('heading', { name: 'Real heading' })).toBeVisible()
+  // the tab still answers
+  expect(await page.evaluate(() => 1 + 1)).toBe(2)
+})

@@ -141,6 +141,8 @@ function renderTable(header, delim, rows) {
 }
 
 // ─── Block parser ─────────────────────────────────────────────────────────────
+const HEADING_RE = /^(#{1,3})\s+(.+)$/
+
 /**
  * Parse block-level markdown into React elements.
  * Handles: # headings, - ul, 1. ol, > blockquote, ```lang code block (highlighted), ```mermaid
@@ -203,7 +205,7 @@ export function renderMarkdown(text, { diagramDelay = 0 } = {}) {
     }
 
     // Heading
-    const headingMatch = line.match(/^(#{1,3})\s+(.+)$/)
+    const headingMatch = line.match(HEADING_RE)
     if (headingMatch) {
       const level = headingMatch[1].length
       const tag = `h${level}`
@@ -280,12 +282,16 @@ export function renderMarkdown(text, { diagramDelay = 0 } = {}) {
       continue
     }
 
-    // Paragraph — collect consecutive non-special lines
-    const paraLines = []
+    // Paragraph — collect consecutive non-special lines. A `#` line that is not a
+    // heading (`#!/bin/bash`, `#tag`, `####`) is plain text: stopping on every `#`
+    // left the paragraph empty and the outer loop spun forever, freezing the tab
+    // (task-1178, 2026-12-08).
+    const paraLines = [line]
+    i++
     while (
       i < lines.length &&
       lines[i].trim() !== '' &&
-      !lines[i].startsWith('#') &&
+      !HEADING_RE.test(lines[i]) &&
       !lines[i].startsWith('```') &&
       !lines[i].startsWith('> ') &&
       !/^(-{3,}|\*{3,})\s*$/.test(lines[i]) &&
