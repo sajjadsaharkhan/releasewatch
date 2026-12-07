@@ -8,14 +8,43 @@ the agent context's token (agent content, BR-M05) and enqueues the existing
 ``rw_file_*`` and ``rw_attach`` use it too. ``delete`` is the one remover.
 """
 
+import os
+
 from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.core.agent_context import current_agent_token_id
 from app.db.models.issue_attachment import AttachmentType, IssueAttachment
 
 _PENDING = "attachment_validation_pending"
+
+#: Longest file name a link's text shows before it's shortened.
+LINK_NAME_MAX = 60
+
+
+def short_file_name(name: str, limit: int = LINK_NAME_MAX) -> str:
+    """``name`` cut to ``limit`` characters with an ellipsis, keeping the extension."""
+    if len(name) <= limit:
+        return name
+    stem, ext = os.path.splitext(name)
+    if len(ext) > 10:  # no real extension to keep
+        stem, ext = name, ""
+    return stem[: limit - len(ext) - 1].rstrip() + "…" + ext
+
+
+def attachment_link_lines(issue, attachments) -> list[str]:
+    """One Markdown link per attachment, to its preview on the item page — a
+    permanent app link, not a presigned S3 URL that expires."""
+    from app.db.models.issue import issue_key
+
+    base = f"{settings.FRONTEND_URL.rstrip('/')}/issue/{issue_key(issue.type, issue.issue_number).lower()}"
+    lines = []
+    for att in attachments:
+        text = short_file_name(att.file_name).replace("[", "(").replace("]", ")")
+        lines.append(f"[{text}]({base}?attachment={att.id})")
+    return lines
 
 
 class AttachmentService:

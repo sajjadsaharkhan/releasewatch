@@ -45,6 +45,9 @@ class Action(str, Enum):
     comment_internal = "comment_internal"
     create_item = "create_item"
     edit_item = "edit_item"
+    #: Upload a file to an item (BUG-1133): every role on an item it can see —
+    #: Support adds a customer's screenshot after filing or a recurrence.
+    attach_file = "attach_file"
     assign = "assign"
     set_priority = "set_priority"
     set_due_date = "set_due_date"
@@ -199,6 +202,7 @@ MATRIX: dict[str, frozenset[str]] = {
     Action.manage_mcp_tokens: _CTO_ADMIN,
     # Field edits on an item a tech user can see.
     Action.edit_item: _T,
+    Action.attach_file: ALL_ROLES,
     Action.assign: _T,
     Action.set_priority: _T,
     Action.set_due_date: _T,
@@ -215,6 +219,7 @@ MATRIX: dict[str, frozenset[str]] = {
 #: Actions about a specific item — visibility is checked before the matrix.
 _ITEM_ACTIONS = frozenset({
     Action.view_item, Action.comment_public, Action.comment_internal, Action.edit_item,
+    Action.attach_file,
     Action.assign, Action.set_priority, Action.set_due_date, Action.flag_release_blocker,
     Action.reject, Action.mark_production, Action.flag_tech_debt, Action.triage,
     Action.report_recurrence, Action.request_return, Action.decide_return_request,
@@ -249,6 +254,7 @@ _LABELS: dict[str, str] = {
     Action.use_mcp: "connect coding agents over MCP",
     Action.manage_mcp_tokens: "manage MCP settings",
     Action.edit_item: "edit items",
+    Action.attach_file: "attach files",
     Action.assign: "assign items",
     Action.set_priority: "set priority",
     Action.set_due_date: "set due dates",
@@ -498,6 +504,7 @@ RESPONSE_ITEM_ACTIONS: tuple[str, ...] = (
     Action.comment_public.value,
     Action.comment_internal.value,
     Action.edit_item.value,
+    Action.attach_file.value,
     Action.assign.value,
     Action.set_priority.value,
     Action.set_due_date.value,

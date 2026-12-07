@@ -8,6 +8,7 @@ import { attachmentsApi } from '../../lib/api'
 import { uploadIssueAttachment, uploadAttachment, formatFileSize } from '../../lib/upload'
 import { MediaCard, FullscreenMediaOverlay } from '../common/MediaPreview'
 import { useToast } from '../../hooks/useToast'
+import { actionState } from '../common/ActionButton'
 
 export function AttachmentsSection({
   issue,
@@ -35,6 +36,9 @@ export function AttachmentsSection({
   const fileRef = useRef(null)
 
   const attachments = issue?.attachments ?? []
+  // On a saved item anyone who can see it may upload, but removing a file is
+  // an edit — Support never gets the Delete control there (BUG-1133).
+  const canDelete = !issueId || actionState(issue, 'edit_item').state !== 'hidden'
 
   // Uploads run concurrently, so each one must build on the latest list rather
   // than the `attachments` its closure captured — otherwise a multi-file pick
@@ -391,7 +395,7 @@ export function AttachmentsSection({
             <MediaCard
               key={att.tempId || att.id}
               attachment={att}
-              onDelete={handleDelete}
+              onDelete={canDelete ? handleDelete : undefined}
               onPreview={handlePreview}
               href={attachmentHref(att)}
               uploadProgress={getUploadProgress(att)}

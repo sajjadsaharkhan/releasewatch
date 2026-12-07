@@ -212,7 +212,7 @@ async def test_ac_07_support_never_sees_internal_notes(rig, pushes):
 @pytest.mark.asyncio
 async def test_support_item_response_hides_tech_actions(rig):
     item = (await rig["support_client"].get(f"/issues/{rig['support_bug'].id}")).json()
-    assert set(item["allowed_actions"]) == {"comment_public", "report_recurrence"}
+    assert set(item["allowed_actions"]) == {"comment_public", "report_recurrence", "attach_file"}
     assert item["blocked_actions"] == []
     assert item["allowed_transitions"] == [] and item["blocked_transitions"] == []
 

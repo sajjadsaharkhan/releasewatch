@@ -107,3 +107,53 @@ async def test_multipart_start_works_on_issue_without_release(
         },
     )
     assert resp.status_code == 200
+
+
+# ── BUG-1133: Support attaches files to items it can see ─────────────────────
+
+from tests.phase2.test_roles_and_visibility import rig  # noqa: E402,F401
+
+_SCREENSHOT = {
+    "filename": "screen.jpg", "mime_type": "image/jpeg",
+    "attachment_type": "screenshot", "max_size_mb": 1,
+}
+
+
+@pytest.mark.asyncio
+async def test_support_can_presign_on_own_report(rig, presign_recorder):
+    resp = await rig["support_client"].post(
+        f"/issues/{rig['support_bug'].id}/attachments/presign", json=_SCREENSHOT,
+    )
+    assert resp.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_support_can_attach_after_reporting_a_recurrence(
+    rig, factories, client_for, presign_recorder
+):
+    """The reported path: a second Support user reports a recurrence, then
+    adds the new customer's screenshot from the Attachments tab."""
+    other = await client_for(await factories.user(role="support"))
+    bug_id = rig["support_bug"].id
+    rec = await other.post(f"/issues/{bug_id}/recurrences", json={"comment": "Another customer"})
+    assert rec.status_code == 201
+
+    resp = await other.post(f"/issues/{bug_id}/attachments/presign", json=_SCREENSHOT)
+    assert resp.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_support_still_cannot_attach_to_items_it_cannot_see(rig, presign_recorder):
+    resp = await rig["support_client"].post(
+        f"/issues/{rig['bug'].id}/attachments/presign", json=_SCREENSHOT,
+    )
+    assert resp.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_support_still_cannot_delete_attachments(rig):
+    resp = await rig["support_client"].delete(
+        f"/issues/{rig['support_bug'].id}/attachments/999999",
+    )
+    assert resp.status_code == 403
+    assert resp.json()["code"] == "forbidden_role"

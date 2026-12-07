@@ -61,7 +61,7 @@ async def presign_upload(
     The client must then POST the file directly to S3 and call ``/confirm``
     to register the attachment in the database.
     """
-    issue = await _get_issue_or_404(db, issue_id, current_user, write=True)
+    issue = await _get_issue_or_404(db, issue_id, current_user, action=Action.attach_file)
     release = await _get_release(db, issue.release_id)
     project = await _get_project(db, issue.project_id)
 
@@ -109,7 +109,7 @@ async def confirm_upload(
     ``AttachmentService.add`` enqueues the ``validate_attachment`` Celery task
     for MIME re-check and thumbnail generation.
     """
-    await _get_issue_or_404(db, issue_id, current_user, write=True)
+    await _get_issue_or_404(db, issue_id, current_user, action=Action.attach_file)
 
     attachment = await attachment_service.add(
         db, issue_id, current_user.id,
@@ -127,7 +127,7 @@ async def confirm_upload(
     from app.db.models.inbox_item import InboxEventType
     from app.services.inbox_service import inbox_service
 
-    issue_for_fanout = await _get_issue_or_404(db, issue_id, current_user, write=True)
+    issue_for_fanout = await _get_issue_or_404(db, issue_id, current_user, action=Action.attach_file)
     await inbox_service.fan_out(
         db=db,
         trigger=InboxEventType.attachment_added,
@@ -171,7 +171,7 @@ async def start_multipart_upload(
     Returns an upload_id and recommended chunk size. The client should then
     call ``/multipart/part`` for each chunk, and finally ``/multipart/complete``.
     """
-    issue = await _get_issue_or_404(db, issue_id, current_user, write=True)
+    issue = await _get_issue_or_404(db, issue_id, current_user, action=Action.attach_file)
     release = await _get_release(db, issue.release_id)
     project = await _get_project(db, issue.project_id)
 
@@ -240,7 +240,7 @@ async def complete_multipart_upload(
     current_user: User = Depends(get_current_user),
 ) -> AttachmentResponse:
     """Complete a multipart upload and create the database record."""
-    await _get_issue_or_404(db, issue_id, current_user, write=True)
+    await _get_issue_or_404(db, issue_id, current_user, action=Action.attach_file)
 
     try:
         result = s3_service.complete_multipart_upload(
@@ -270,7 +270,7 @@ async def complete_multipart_upload(
     from app.db.models.inbox_item import InboxEventType
     from app.services.inbox_service import inbox_service
 
-    issue_for_fanout = await _get_issue_or_404(db, issue_id, current_user, write=True)
+    issue_for_fanout = await _get_issue_or_404(db, issue_id, current_user, action=Action.attach_file)
     await inbox_service.fan_out(
         db=db,
         trigger=InboxEventType.attachment_added,
@@ -350,7 +350,7 @@ async def delete_attachment(
 
     Only the uploader or an admin may delete an attachment.
     """
-    await _get_issue_or_404(db, issue_id, current_user, write=True)
+    await _get_issue_or_404(db, issue_id, current_user, action=Action.edit_item)
     result = await db.execute(
         select(IssueAttachment).where(
             IssueAttachment.id == attachment_id,
@@ -368,12 +368,13 @@ async def delete_attachment(
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
 async def _get_issue_or_404(
-    db: AsyncSession, issue_id: int, user: User, *, write: bool = False,
+    db: AsyncSession, issue_id: int, user: User, *, action: Action | None = None,
 ) -> Issue:
-    """The issue if ``user`` may see it (404 otherwise); ``write`` also needs ``edit_item``."""
+    """The issue if ``user`` may see it (404 otherwise), also checking ``action``
+    when given — ``attach_file`` for uploads, ``edit_item`` for deletes."""
     issue = await load_visible_issue(db, issue_id, user)
-    if write:
-        authorize(user, Action.edit_item, issue_target(issue))
+    if action is not None:
+        authorize(user, action, issue_target(issue))
     return issue
 
 

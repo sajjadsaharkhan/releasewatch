@@ -303,6 +303,7 @@ export function MediaCard({ attachment, onClick, onDelete, onPreview, href, uplo
           {onDelete && (
             <button
               onClick={(e) => { e.stopPropagation(); onDelete(attachment) }}
+              aria-label={`Delete ${attachment.name}`}
               className="h-7 w-7 flex items-center justify-center rounded bg-white/20 text-white hover:bg-red-500/80 transition-opacity"
             >
               <Icon name="trash-2" size={12} />

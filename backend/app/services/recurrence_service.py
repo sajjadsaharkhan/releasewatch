@@ -50,6 +50,7 @@ class RecurrenceService:
             reason=SubscriptionReason.recurrence,
             event_type=TimelineEventType.recurrence,
             credit_reporter=False,
+            link_attachments=True,
         )
         original, comment = result.original, result.comment
         comment.meta = {**(comment.meta or {}), "recurrence_count": original.recurrence_count}
@@ -60,7 +61,7 @@ class RecurrenceService:
 
         status = getattr(original.status, "value", original.status)
         if status != IssueStatus.cancelled.value:
-            body = payload.comment
+            body = comment.body  # the comment plus its attachment links
             snippet = (body[:200] + "…") if len(body) > 200 else body
             await InboxFanOutService().fan_out(
                 db=db, trigger=InboxEventType.comment, issue=original, actor=actor,

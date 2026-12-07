@@ -82,14 +82,17 @@ class MergeService:
         comment_meta: dict | None = None,
         event_type: TimelineEventType = TimelineEventType.comment,
         credit_reporter: bool = True,
+        link_attachments: bool = False,
     ) -> MergeResult:
         """Apply the merge effects to ``original``; return it, refreshed, with the comment.
 
         ``attachments`` are pending uploads (``PendingAttachment``-shaped) to
         attach to the original — recurrence (07) passes them; the Duplicate
         outcome leaves the duplicate's own attachments where they are.
+        ``link_attachments`` ends the comment with one Markdown link per file
+        (BUG-1133 follow-up), so the timeline says which files came with it.
         """
-        from app.services.attachment_service import attachment_service
+        from app.services.attachment_service import attachment_link_lines, attachment_service
         from app.services.inbox_service import InboxFanOutService
         from app.services.issue_service import issue_service
         from app.services.subscriber_service import subscribe
@@ -116,6 +119,12 @@ class MergeService:
             # Plain text: the credit names the reporter without rendering as a
             # mention (the notice below still reaches a tech reporter).
             content_md = f"{content_md}\n\nReported by {reporter.username}"
+        added = [
+            await attachment_service.add_pending(db, original.id, reporter_id or actor.id, pending)
+            for pending in attachments
+        ]
+        if link_attachments and added:
+            content_md = f"{content_md}\n\n" + "\n".join(attachment_link_lines(original, added))
         comment = await TimelineService().create_event(
             db=db,
             issue_id=original.id,
@@ -126,8 +135,6 @@ class MergeService:
             is_internal=False,
             mentioned_user_ids=[reporter.id] if reporter is not None else None,
         )
-        for pending in attachments:
-            await attachment_service.add_pending(db, original.id, reporter_id or actor.id, pending)
 
         await subscribe(db, original.id, reporter_id, reason)
         await db.flush()

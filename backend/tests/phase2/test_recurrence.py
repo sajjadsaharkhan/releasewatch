@@ -332,3 +332,44 @@ async def test_issue_list_sorts_by_most_reported(factories, rig):
     resp = await rig["admin"].get("/issues", params={"project_id": rig["project"].id, "sort": "reported"})
     assert resp.status_code == 200
     assert [i["id"] for i in resp.json()["items"]] == [thrice.id, twice.id, once.id]
+
+
+# ── Files with a recurrence end its comment with a link each (BUG-1133) ──────
+
+
+@pytest.mark.asyncio
+async def test_recurrence_comment_links_each_attached_file(factories, rig):
+    from app.config import settings
+
+    bug = await support_report(factories, rig)
+    long_name = "customer-5002-whiteboard-freezes-after-joining-the-class-from-mobile.png"
+    files = [
+        {"s3_key": "attachments/x/1/a/screen-1.jpg", "filename": "screen-1.jpg",
+         "mime_type": "image/jpeg", "file_size_bytes": 1000, "attachment_type": "screenshot"},
+        {"s3_key": "attachments/x/1/b/long.png", "filename": long_name,
+         "mime_type": "image/png", "file_size_bytes": 2000, "attachment_type": "screenshot"},
+    ]
+    resp = await recur(rig["support_client"], bug.id, comment="It happened again for customer 5002",
+                       pending_attachments=files)
+    assert resp.status_code == 201, resp.text
+
+    listed = (await rig["admin"].get(f"/issues/{bug.id}/attachments")).json()
+    ids = {a["file_name"]: a["id"] for a in listed}
+    base = f"{settings.FRONTEND_URL.rstrip('/')}/issue/bug-{bug.issue_number}"
+    short = long_name[:55] + "….png"
+    assert len(short) == 60
+
+    [event] = [e for e in await timeline(rig["support_client"], bug.id) if e["event_type"] == "recurrence"]
+    assert event["body"] == (
+        "It happened again for customer 5002\n\n"
+        f"[screen-1.jpg]({base}?attachment={ids['screen-1.jpg']})\n"
+        f"[{short}]({base}?attachment={ids[long_name]})"
+    )
+
+
+@pytest.mark.asyncio
+async def test_recurrence_without_files_adds_no_links(factories, rig):
+    bug = await support_report(factories, rig)
+    await recur(rig["support_client"], bug.id, comment="Plain text only.")
+    [event] = [e for e in await timeline(rig["support_client"], bug.id) if e["event_type"] == "recurrence"]
+    assert event["body"] == "Plain text only."

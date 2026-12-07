@@ -148,7 +148,7 @@ def test_item_actions_hide_tech_controls_from_support():
     support = Actor(ME, "support")
     target = Target(item_id=1, item_type="bug", source="support")
     allowed, blocked = item_actions(support, target, ["in_progress"])
-    assert set(allowed) == {"comment_public", "report_recurrence"}
+    assert set(allowed) == {"comment_public", "report_recurrence", "attach_file"}
     assert blocked == []
     # Problem is back appears only on a Done item (slice 20).
     done = Target(item_id=1, item_type="bug", status="done", source="support")

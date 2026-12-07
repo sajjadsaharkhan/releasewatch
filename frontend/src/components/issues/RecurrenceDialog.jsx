@@ -3,13 +3,16 @@ import { Dialog } from '../ui/Dialog'
 import { Button } from '../ui/Button'
 import { Icon } from '../ui/Icon'
 import { CommentComposer } from './CommentComposer'
+import { AttachmentsSection } from './AttachmentsSection'
 import { issuesApi } from '../../lib/api'
 import { useToast } from '../../hooks/useToast'
 
 /**
  * Report recurrence (slice 07, FR-13) — one more occurrence of an open or
  * Cancelled bug instead of a duplicate report. The comment is required: it's
- * where the new customer's details go. `onReported` gets the updated item.
+ * where the new customer's details go. Files are optional; the backend adds
+ * them to the bug and ends the comment with a link to each.
+ * `onReported` gets the updated item.
  */
 export function RecurrenceDialog({ item, open, onClose, onReported }) {
   const { toast } = useToast()
@@ -17,11 +20,16 @@ export function RecurrenceDialog({ item, open, onClose, onReported }) {
   const [error, setError] = useState(null)
   const [submitting, setSubmitting] = useState(false)
   const [composerKey, setComposerKey] = useState(0)
+  const [attachments, setAttachments] = useState([])
+  const [pendingAttachments, setPendingAttachments] = useState([])
+  const [uploading, setUploading] = useState(false)
 
   useEffect(() => {
     if (!open) return
     setComment('')
     setError(null)
+    setAttachments([])
+    setPendingAttachments([])
     setComposerKey((k) => k + 1)
   }, [open])
 
@@ -32,7 +40,12 @@ export function RecurrenceDialog({ item, open, onClose, onReported }) {
     }
     setSubmitting(true)
     try {
-      const res = await issuesApi.reportRecurrence(item.id, { comment })
+      // A file removed from the box after uploading stays out.
+      const kept = new Set(attachments.map((a) => a.s3_key).filter(Boolean))
+      const res = await issuesApi.reportRecurrence(item.id, {
+        comment,
+        pending_attachments: pendingAttachments.filter((p) => kept.has(p.s3_key)),
+      })
       toast({ title: 'Recurrence recorded', body: `${item.key} has been reported ${res.data.recurrence_count} times.` })
       onReported?.(res.data)
       onClose()
@@ -72,9 +85,16 @@ export function RecurrenceDialog({ item, open, onClose, onReported }) {
           />
           {error && <p role="alert" className="mt-1.5 text-[12px] text-destructive">{error}</p>}
         </div>
+        <AttachmentsSection
+          compact
+          issue={{ attachments }}
+          onAttachmentsChange={setAttachments}
+          onUploadingChange={setUploading}
+          onPendingAttachment={(p) => setPendingAttachments((prev) => [...prev, p])}
+        />
         <div className="flex justify-end gap-2 pt-1">
           <Button variant="outline" size="sm" onClick={onClose}>Cancel</Button>
-          <Button size="sm" loading={submitting} onClick={submit}>Report recurrence</Button>
+          <Button size="sm" loading={submitting} disabled={uploading} onClick={submit}>Report recurrence</Button>
         </div>
       </div>
     </Dialog>
